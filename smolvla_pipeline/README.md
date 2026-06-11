@@ -14,6 +14,18 @@ The server does not run MuJoCo and does not maintain the execution queue.
 
 ## Model Choice
 
+The recommended startup script is:
+
+```bash
+bash smolvla_pipeline/start_smolvla_inference_cn.sh --model-type trained
+```
+
+Switch to the pre-training model with:
+
+```bash
+bash smolvla_pipeline/start_smolvla_inference_cn.sh --model-type base
+```
+
 For the model before task training, use:
 
 ```text

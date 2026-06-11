@@ -29,6 +29,17 @@ GRIPPER_JOINT_NAMES = ["rh_r1", "rh_r2", "rh_l1", "rh_l2"]
 JOINT_ACTUATOR_NAMES = [f"actuator_{name}" for name in ROBOT_JOINT_NAMES]
 GRIPPER_ACTUATOR_NAMES = ["actuator_rh_r1", "actuator_rh_r2", "actuator_rh_l1", "actuator_rh_l2"]
 
+# Episode 0 / frame 0 from omy_pnp_language. This matches the reset distribution
+# produced by SimpleEnv2 in 5.language_env.ipynb without requiring the Mac client
+# to install the repository's IK/helper stack.
+DEFAULT_INITIAL_JOINTS = np.array(
+    [0.38461056, -0.1109193, 1.1773853, 0.51062137, 1.5703042, -0.38503566],
+    dtype=np.float64,
+)
+DEFAULT_RED_MUG_POS = (0.32568043, 0.018511932, 0.83)
+DEFAULT_BLUE_MUG_POS = (0.2908713, 0.19040437, 0.83)
+DEFAULT_PLATE_POS = (0.3, -0.25, 0.82)
+
 
 @dataclass(frozen=True)
 class Observation:
@@ -147,11 +158,11 @@ def set_robot_ctrl(data: mujoco.MjData, model: mujoco.MjModel, action: np.ndarra
 def reset_scene(data: mujoco.MjData, model: mujoco.MjModel) -> None:
     mujoco.mj_resetData(model, data)
 
-    set_free_body_pose(data, model, "body_obj_plate_11", (0.3, -0.25, 0.82))
-    set_free_body_pose(data, model, "body_obj_mug_5", (0.325, 0.01, 0.83))
-    set_free_body_pose(data, model, "body_obj_mug_6", (0.295, 0.20, 0.83))
+    set_free_body_pose(data, model, "body_obj_plate_11", DEFAULT_PLATE_POS)
+    set_free_body_pose(data, model, "body_obj_mug_5", DEFAULT_RED_MUG_POS)
+    set_free_body_pose(data, model, "body_obj_mug_6", DEFAULT_BLUE_MUG_POS)
 
-    set_robot_qpos_and_ctrl(data, model, np.zeros(7, dtype=np.float64))
+    set_robot_qpos_and_ctrl(data, model, np.r_[DEFAULT_INITIAL_JOINTS, 0.0])
     mujoco.mj_forward(model, data)
     for _ in range(100):
         mujoco.mj_step(model, data)
@@ -280,6 +291,7 @@ class MujocoSocketExecutor:
             import mujoco.viewer
 
             self.viewer = mujoco.viewer.launch_passive(self.model, self.data)
+            self.configure_viewer_camera()
         return self
 
     def __exit__(self, exc_type: object, exc: object, tb: object) -> None:
@@ -297,6 +309,17 @@ class MujocoSocketExecutor:
     def sync_viewer(self) -> None:
         if self.viewer is not None:
             self.viewer.sync()
+
+    def configure_viewer_camera(self) -> None:
+        if self.viewer is None:
+            return
+        cam = self.viewer.cam
+        cam.type = mujoco.mjtCamera.mjCAMERA_FREE
+        cam.lookat[:] = np.asarray(self.args.viewer_lookat, dtype=np.float64)
+        cam.distance = self.args.viewer_distance
+        cam.azimuth = self.args.viewer_azimuth
+        cam.elevation = self.args.viewer_elevation
+        self.sync_viewer()
 
     def capture_observation(self) -> Observation:
         agent_image = render_camera(self.renderer, self.data, self.args.agent_camera)
@@ -346,7 +369,8 @@ def run(args: argparse.Namespace) -> None:
                 break
 
             obs = executor.capture_observation()
-            if client.queue_length() <= args.queue_threshold:
+            queue_len_before = client.queue_length()
+            if 0 < queue_len_before <= args.queue_threshold:
                 client.maybe_request_async(obs)
 
             action = client.pop_or_request_blocking(obs)
@@ -384,6 +408,10 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--render-height", type=int, default=480)
     parser.add_argument("--agent-camera", default="agentview")
     parser.add_argument("--wrist-camera", default="egocentric")
+    parser.add_argument("--viewer-lookat", type=float, nargs=3, default=[0.34, 0.0, 0.94])
+    parser.add_argument("--viewer-distance", type=float, default=1.45)
+    parser.add_argument("--viewer-azimuth", type=float, default=145.0)
+    parser.add_argument("--viewer-elevation", type=float, default=-28.0)
     parser.add_argument("--action-dim", type=int, default=7)
     parser.add_argument("--no-viewer", action="store_true", help="Run without opening a MuJoCo viewer window.")
     parser.add_argument("--dry-run", action="store_true", help="Load MuJoCo and capture observations without socket calls.")
