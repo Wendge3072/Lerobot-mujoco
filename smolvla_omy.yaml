@@ -8,9 +8,9 @@ policy:
   device: cuda
   
 save_checkpoint: true
-output_dir: ./ckpt/smolvla_omy # Save directory
+output_dir: ./ckpt/smolvla_omy2 # Save directory
 batch_size: 16
-job_name : smolvla_omy
+job_name : smolvla_omy2
 resume: false 
 seed : 42
 num_workers: 8

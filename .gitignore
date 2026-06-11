@@ -1,5 +1,8 @@
 .ipynb_checkpoints
 .venv
+__pycache__/
+*.py[cod]
+.DS_Store
 wandb
 asset/objaverse/plate_11
 #lerobot
